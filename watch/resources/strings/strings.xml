@@ -1,0 +1,5 @@
+<strings>
+    <string id="AppName">Tapship</string>
+    <string id="SettingUrlTitle">URL del backend (https://...)</string>
+    <string id="SettingTokenTitle">Token de desarrollo</string>
+</strings>

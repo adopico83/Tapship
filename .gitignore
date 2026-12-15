@@ -1,0 +1,16 @@
+# Secretos: nunca al repo
+.env
+.env.*
+!.env.example
+*.der
+*.pem
+
+# Ajustes locales del reloj con la URL y el token (ver docs/fase-1.md)
+watch/resources-vivoactive4s/
+
+# Dependencias y compilados
+node_modules/
+.vercel/
+watch/bin/
+*.prg
+*.iq

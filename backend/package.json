@@ -1,0 +1,23 @@
+{
+  "name": "tapship-backend",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "seed": "tsx scripts/seed-test-cards.ts",
+    "test:sql": "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261215120000_fase1_tarjetas_y_decisiones.sql -f supabase/tests/fase1_test.sql"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

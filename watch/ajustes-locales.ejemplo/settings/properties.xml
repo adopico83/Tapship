@@ -1,0 +1,6 @@
+<!-- PLANTILLA. Cópiala a watch/resources-vivoactive4s/settings/properties.xml
+     (esa carpeta está en .gitignore) y rellena tus valores. No la subas nunca. -->
+<properties>
+    <property id="backendUrl" type="string">https://TU-PROYECTO.vercel.app</property>
+    <property id="devToken" type="string">PEGA-AQUI-TAPSHIP_DEV_TOKEN</property>
+</properties>

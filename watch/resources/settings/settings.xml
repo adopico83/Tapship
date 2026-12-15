@@ -1,0 +1,10 @@
+<!-- Ajustes que verá la app Garmin Connect si algún día se instala desde la tienda
+     (con el .prg cargado por USB, Garmin Connect no deja editarlos). -->
+<settings>
+    <setting propertyKey="@Properties.backendUrl" title="@Strings.SettingUrlTitle">
+        <settingConfig type="alphaNumeric" />
+    </setting>
+    <setting propertyKey="@Properties.devToken" title="@Strings.SettingTokenTitle">
+        <settingConfig type="password" />
+    </setting>
+</settings>
