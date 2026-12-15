@@ -12,7 +12,7 @@
 | **Backend** | Vercel (funciones) | Buzón de tarjetas y decisiones. Webhook de GitHub. Fusiona los PR | Token de GitHub, clave de servicio de Supabase, secreto del webhook |
 | **Base de datos** | Supabase (Postgres) | Tarjetas, decisiones, registro y estado del cuerpo | — |
 | **Servidor MCP** | Vercel, en `/api/mcp` | Herramientas para que cualquier agente me mande tarjetas | Claves de agente (en la BD solo su hash) |
-| **Avisos** | ntfy (o Telegram) → móvil → reloj | Hace vibrar el reloj cuando hay algo nuevo | Token de ntfy |
+| **Avisos** | ntfy → móvil → reloj | Hace vibrar el reloj cuando hay algo nuevo | Token de ntfy |
 
 ```mermaid
 sequenceDiagram
@@ -49,7 +49,6 @@ El vívoactive 4S tiene API 3.3: no tiene `Notifications.showNotification()` (ll
    al reloj como notificación inteligente y el reloj vibra.
    - Texto corto y sin datos sensibles: `Tapship · Perfilio #12 listo para fusionar`.
    - En Garmin Connect: *Ajustes > Notificaciones > Notificaciones de apps* → permitir ntfy.
-   - Alternativa si ntfy da guerra: un bot de Telegram (también usa notificaciones estándar).
    - Tema de ntfy con nombre aleatorio y token de acceso; nunca un tema público adivinable.
 2. **Respaldo:** el servicio de fondo de la app consulta `GET /api/watch/inbox/count` cada
    **15 minutos** (el mínimo es 5, pero así se gasta menos batería) y, si hay algo urgente, llama a
@@ -100,8 +99,10 @@ Estos dos endpoints no llevan token, así que tienen sus propias defensas (ver [
 | Ruta | Qué hace |
 |---|---|
 | `/pair` | Escribo el código que muestra **mi** reloj, veo la hora y el modelo de la petición y la apruebo |
-| `/log` | Veo el registro de decisiones |
-| `/devices`, `/agents` | Revoco relojes o claves de agente |
+
+En el MVP solo existe `/pair`. Para ver el registro o revocar un reloj o una clave de agente se usa el
+panel de Supabase (tabla `audit_log`, o poner `revoked_at` en `devices` o `agents`). Las páginas propias
+están en «Más adelante» de la [hoja de ruta](../README.md#más-adelante).
 
 ## Emparejamiento
 
@@ -259,8 +260,8 @@ health_snapshots (
 )
 ```
 
-Datos de salud: solo cuatro números por muestra, nada de GPS ni series completas. Una tarea programada
-(`pg_cron`) borra lo que tenga más de **7 días**. Nunca se escriben en el repositorio, en los logs de
+Datos de salud: solo cuatro números por muestra, nada de GPS ni series completas. En el MVP, el backend
+borra lo que tenga más de **7 días** cada vez que guarda una muestra nueva. Nunca se escriben en el repositorio, en los logs de
 Vercel ni en el `audit_log`.
 
 ## Herramientas del servidor MCP
@@ -285,8 +286,8 @@ Regla de «no molestar» (Fase 4): no se envía notificación si `entrenando`, `
 | `GITHUB_WEBHOOK_SECRET` | Vercel + ajustes del webhook en GitHub | Backend | Cadena aleatoria de 32 bytes o más |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Vercel | Backend | La clave de servicio nunca va al reloj ni a la web |
 | `NTFY_TOPIC`, `NTFY_TOKEN` | Vercel | Backend | El tema no debe poder adivinarse |
-| Token de dispositivo | `Application.Storage` del reloj; en BD solo su hash | Reloj | Se consigue al emparejar; revocable en `/devices`. Solo sirve para leer tarjetas y decidir |
-| Claves de agente | Configuración local de cada agente; en BD solo su hash | Cada agente | Revocables en `/agents` |
+| Token de dispositivo | `Application.Storage` del reloj; en BD solo su hash | Reloj | Se consigue al emparejar; se revoca poniendo `revoked_at` en Supabase. Solo sirve para leer tarjetas y decidir |
+| Claves de agente | Configuración local de cada agente; en BD solo su hash | Cada agente | Se revocan poniendo `revoked_at` en Supabase |
 | Clave de desarrollador Garmin (`developer_key.der`) | Solo en mi PC, fuera del repo | Yo | Firma los `.prg` |
 
 Reglas:
@@ -297,6 +298,8 @@ Reglas:
 - Límite de peticiones por dispositivo y por agente (p. ej. 30/min) para frenar abusos si se filtra un token.
 
 ## Fuera del MVP
+
+Lo que se deja para más tarde está en la sección «Más adelante» de la [hoja de ruta](../README.md#más-adelante). Además:
 
 - Cerrar PR desde el reloj.
 - Otros repositorios (se añadirán uno a uno a la lista blanca, cada uno con su token).

@@ -65,6 +65,16 @@ Lo que el reloj puede y no puede hacer está en [docs/limites-del-reloj.md](docs
 | **4. Estado del cuerpo** | El reloj envía pulso, estrés y Body Battery; regla de «no molestar» | Si estoy entrenando o agotado, las tarjetas esperan |
 | **5. Tienda, portfolio y X** | Publicar en Connect IQ Store, caso de estudio en el portfolio y hilo en X | La app está en la tienda y el proyecto está contado |
 
+### Más adelante
+
+Ideas que se quitaron del MVP para no complicarlo. Mientras tanto, se hace a mano desde el panel de Supabase.
+
+- **Telegram como aviso alternativo**, por si ntfy no llega bien al reloj.
+- **Página `/log`** para ver el registro de decisiones (ahora: tabla `audit_log` en Supabase).
+- **Páginas `/devices` y `/agents`** para revocar relojes y claves de agente (ahora: poner `revoked_at` en Supabase).
+- **`pg_cron`** (tareas programadas dentro de la base de datos) para borrar los datos de salud de más de 7 días
+  (ahora: el backend los borra al guardar una muestra nueva).
+
 ## Documentación
 
 - [docs/limites-del-reloj.md](docs/limites-del-reloj.md): API, memoria, red, fondo, avisos y sensores del vívoactive 4S.
