@@ -14,8 +14,8 @@ muñeca, con doble confirmación y quedando registrado.
 
 - **El reloj decide, el servidor actúa.** El reloj nunca tiene tokens de GitHub, solo un token propio
   que se puede revocar.
-- **Nada peligroso por accidente.** Para fusionar hay que confirmar dos veces, y el servidor vuelve a
-  comprobar la CI y el PR justo antes de hacerlo.
+- **Nada peligroso por accidente.** Para fusionar o para comentar en GitHub en mi nombre hay que
+  confirmar dos veces, y el servidor vuelve a comprobar el PR y sus tests justo antes de hacerlo.
 - **Todo queda apuntado.** Cada decisión se guarda en un registro que solo crece.
 - **Mi salud es mía.** Pulso, estrés y Body Battery van solo a mi Supabase, con lo mínimo y durante
   7 días. Nunca van al repositorio.

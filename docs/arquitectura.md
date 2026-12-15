@@ -163,11 +163,28 @@ Reglas que el backend comprueba **en el paso 1 y otra vez en el paso 2**, leyend
 Después: `PUT /repos/adopico83/perfilio/pulls/{n}/merge` con `merge_method: "squash"` y `sha: <head.sha>`
 (GitHub rechaza la fusión si la rama ha cambiado). Se guarda el resultado, sea bueno o malo.
 
-Opciones de la tarjeta de un PR:
-- **Fusionar** (doble confirmación).
-- **Rechazar**: en el MVP solo se apunta en el registro y deja un comentario en el PR. No lo cierra,
-  para que un toque sin querer en la muñeca no tenga un efecto difícil de deshacer.
-- **Respuestas preparadas** (comentario en el PR): «Revisa los tests», «Lo miro en el ordenador», «Divide este PR».
+Opciones de la tarjeta de un PR (**todas con doble confirmación**):
+- **Fusionar**.
+- **Rechazar**: deja un comentario en el PR («Rechazado desde Tapship») y lo apunta en el registro.
+  No cierra el PR, para que un toque sin querer no tenga un efecto difícil de deshacer.
+- **Respuestas preparadas**: dejan un comentario en el PR: «Revisa los tests», «Lo miro en el
+  ordenador», «Divide este PR».
+
+### Comentarios en mi nombre
+
+El token es mío, así que en GitHub el comentario aparece **como si lo hubiera escrito yo**. Por eso se
+trata igual que la fusión:
+
+1. Primer toque: el reloj muestra el texto exacto y dónde va:
+   `¿Comentar en Perfilio #12 como adopico83: «Revisa los tests»?`
+2. Segundo toque con el `confirm_id` (60 s, un solo uso). Sin él no se publica nada.
+3. El backend vuelve a comprobar que el PR sigue abierto y en `adopico83/perfilio`, y publica con
+   `POST /repos/adopico83/perfilio/issues/{n}/comments`.
+4. Queda en `audit_log`: `comment_requested` (paso 1), `comment_confirmed` y `commented` (con el
+   texto y la URL del comentario) o `comment_failed` (con el motivo).
+
+Los textos son fijos en el backend: el reloj solo envía el `option_id`, nunca texto libre.
+Para publicar comentarios basta el permiso **Pull requests: write** que ya tiene el token.
 
 ## Tablas de Supabase
 
@@ -205,7 +222,7 @@ cards (
   kind text check (kind in ('merge_pr','question','info')),
   title text check (length(title) <= 40),
   body text check (length(body) <= 240),
-  options jsonb,                                  -- [{id,label,double_confirm}] máx. 4
+  options jsonb,                                  -- [{id,label,double_confirm}] máx. 4; en PR, todas double_confirm
   urgency text check (urgency in ('baja','normal','alta')),
   status text check (status in ('waiting_ci','pending','confirming','decided',
                                 'done','failed','expired','cancelled')),
@@ -228,7 +245,8 @@ audit_log (
   id bigint generated always as identity pk,
   at timestamptz default now(),
   actor text,                                     -- 'watch' | 'github' | 'agent' | 'backend'
-  event text,                                     -- 'card_created', 'merge_attempt', 'merged', ...
+  event text,                                     -- 'card_created', 'merge_attempt', 'merged',
+                                                  -- 'comment_requested', 'commented', 'comment_failed', ...
   card_id uuid null, payload jsonb                -- sin tokens ni datos de salud
 )
 
