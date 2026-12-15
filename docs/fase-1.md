@@ -166,10 +166,12 @@ Desde la terminal sería lo mismo (cambia las rutas por las tuyas):
 monkeyc -d vivoactive4s -f monkey.jungle -o bin\Tapship.prg -y C:\Users\TU_USUARIO\garmin\developer_key.der
 ```
 
-Si avisa de que el icono no tiene el tamaño del dispositivo, no pasa nada: lo escala. El icono se
-genera con `python watch/tools/make_launcher_icon.py --size N`, poniendo en `N` el tamaño de
-«Launcher Icon» de la ficha oficial del vivoactive4s. Si existe `docs/logo-tapship.jpg`, el icono sale
-de ahí; si no, se usa uno provisional.
+El icono del lanzador mide **30×30**: es el «Icon Size» del vívoactive 4S en la
+[ficha de dispositivos](https://developer.garmin.com/connect-iq/device-reference/)
+(pantalla 218×218, 64 colores). Se genera con `python watch/tools/make_launcher_icon.py`
+a partir de `docs/logo-tapship.jpg`: recorta la esfera y lo pasa a la paleta del reloj
+(cada canal solo puede ser `0x00`, `0x55`, `0xAA` o `0xFF`). Sin el logo, el script dibuja un
+círculo azul provisional. Si el compilador avisa del tamaño, lo escala; con 30×30 no debería.
 
 ### 2.5 Cargarlo en el reloj por USB
 

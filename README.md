@@ -1,5 +1,7 @@
 # Tapship
 
+![Logo de Tapship: brújula de latón hecha reloj](docs/logo-tapship.jpg)
+
 **Mis agentes de IA, a un toque de la muñeca.**
 
 Tapship convierte un Garmin vívoactive 4S en el mando de mis agentes de IA. Cuando un agente necesita
@@ -92,4 +94,5 @@ Ideas que se quitaron del MVP para no complicarlo. Mientras tanto, se hace a man
 - ✅ App del reloj en `watch/`: lista de tarjetas, Aprobar o Rechazar con botones y toques, recargar,
   y mensajes de error claros (sin móvil, sin red, 401).
 - ⏳ Compilar con el SDK de Garmin y probar en el simulador y en el reloj (no se pudo compilar en la nube).
-- ⏳ Icono definitivo: falta `docs/logo-tapship.jpg`; por ahora hay uno provisional.
+- ✅ Icono del lanzador (30×30, paleta de 64 colores del vívoactive 4S) generado desde
+  `docs/logo-tapship.jpg`.
