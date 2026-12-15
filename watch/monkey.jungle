@@ -1,0 +1,4 @@
+project.manifest = manifest.xml
+
+# Los ajustes locales (URL y token de desarrollo) van en resources-vivoactive4s/,
+# que está en .gitignore. Ver docs/fase-1.md.

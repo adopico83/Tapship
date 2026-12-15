@@ -1,0 +1,7 @@
+<!-- Valores vacíos a propósito: la URL y el token NUNCA van en el código ni en el repo.
+     Se ponen en el simulador (File → Edit Persistent Storage → Edit Application.Properties data)
+     o en resources-vivoactive4s/settings/properties.xml, que no se sube (docs/fase-1.md). -->
+<properties>
+    <property id="backendUrl" type="string"></property>
+    <property id="devToken" type="string"></property>
+</properties>

@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!-- Tapship · Fase 1 · solo vívoactive 4S (API 3.3) -->
+<iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
+    <iq:application id="8da0f44949af404498fc6831732c7208" type="watch-app" name="@Strings.AppName" entry="TapshipApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="3.3.0">
+        <iq:products>
+            <iq:product id="vivoactive4s"/>
+        </iq:products>
+        <iq:permissions>
+            <!-- makeWebRequest a través del móvil -->
+            <iq:uses-permission id="Communications"/>
+        </iq:permissions>
+        <iq:languages>
+            <iq:language>spa</iq:language>
+        </iq:languages>
+        <iq:barrels/>
+    </iq:application>
+</iq:manifest>
