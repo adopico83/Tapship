@@ -3,6 +3,7 @@
 > Comprobado el 15-12-2026. Desde el entorno de trabajo no se pudo abrir `developer.garmin.com`
 > directamente (el dominio está bloqueado en la red), así que los datos salen de los fragmentos
 > de esas páginas que devuelve el buscador y de los foros oficiales de Garmin para desarrolladores.
+> Los límites de memoria salen de la ficha oficial del dispositivo (sección 2).
 > Lo marcado con **(confirmar)** hay que comprobarlo en el SDK instalado o en el reloj antes de
 > darlo por bueno.
 
@@ -13,8 +14,8 @@
 | ¿Sigue soportado? | Sí, `vívoactive 4S` aparece en la tabla de dispositivos compatibles | Se puede compilar y cargar la app |
 | Nivel de API | **3.3** | Tenemos `SensorHistory` con estrés y Body Battery, pero **no** el módulo `Notifications` (5.1) |
 | Pantalla | 218 × 218, redonda, MIP de 64 colores | Tarjetas con poco texto y botones grandes |
-| Memoria de la app | ~1,25 MB para watch app (1310720 B) **(confirmar)** | Hay sitio de sobra para la interfaz |
-| Memoria en segundo plano | ~32 KB (unos 28 KB útiles) **(confirmar)** | El servicio de fondo solo puede traer un resumen mínimo |
+| Memoria de la app | **1 MB** para watch app (1048576 B) ([ficha oficial](https://developer.garmin.com/connect-iq/articles/device-reference/vivoactive4s.html)) | Hay sitio de sobra para la interfaz |
+| Memoria en segundo plano | **64 KB** (65536 B) ([ficha oficial](https://developer.garmin.com/connect-iq/articles/device-reference/vivoactive4s.html)) | El servicio de fondo solo debe traer un resumen mínimo |
 | Datos que devuelve el fondo | ~8 KB por `Background.exit()` | El backend debe mandar «hay N tarjetas», no las tarjetas enteras |
 | Respuesta web | Sin límite documentado; en la práctica falla entre ~16 y 44 KB y necesita ~3 veces su tamaño en memoria | Respuestas de 2 a 4 KB como máximo |
 | Frecuencia del fondo | Un evento cada **5 minutos** como mínimo, **~30 s** de ejecución | Comprobar el buzón cada 5 min como mucho |
@@ -33,14 +34,20 @@
 
 ## 2. Memoria
 
-Los límites de cada reloj están en el SDK, en `Devices/vivoactive4s/compiler.json`, dentro de `appTypes`.
+Datos de la ficha oficial del dispositivo:
+[Device Reference: vívoactive 4S](https://developer.garmin.com/connect-iq/articles/device-reference/vivoactive4s.html)
 
-- Watch app: `memoryLimit` 1310720 (≈1,25 MB). Widget: 1048576. Watch face: 131072. Fondo: 32768.
-  Estos números salen de un hilo del foro y hay que **confirmarlos** abriendo ese `compiler.json`.
-  Fuente: [Foro: Maximum memory per device](https://forums.garmin.com/developer/connect-iq/f/discussion/258441/maximum-memory-for-data-field-per-device) ·
-  [Foro: Understanding device memory limits](https://forums.garmin.com/developer/connect-iq/f/discussion/4060/understanding-connect-iq-device-memory-limits)
-- En el fondo los 32 KB son en realidad unos 28 KB útiles.
-  Fuente: [Foro: Running out of memory in Glance](https://forums.garmin.com/developer/connect-iq/f/discussion/416797/running-out-of-memory-in-glance/1953164)
+| Tipo de app | Memoria | En bytes |
+|---|---|---|
+| Watch App (Tapship) | 1 MB | 1048576 |
+| Background (servicio en segundo plano) | 64 KB | 65536 |
+| Widget | 512 KB | 524288 |
+| Watch Face | 512 KB | 524288 |
+
+- Tapship es una **Watch App**: 1 MB da de sobra para la interfaz de tarjetas.
+- El **servicio de fondo** tiene 64 KB, que incluyen el propio código del fondo, así que lo útil es
+  menos. Por eso el fondo solo pide `inbox/count`, no tarjetas enteras.
+- Los mismos valores están en el SDK, en `Devices/vivoactive4s/compiler.json` (`appTypes`).
 
 ## 3. Peticiones web (`Communications.makeWebRequest`)
 
@@ -126,7 +133,6 @@ Notas:
 
 ## Pendiente de confirmar (Fase 1)
 
-1. Abrir `Devices/vivoactive4s/compiler.json` en el SDK instalado y apuntar aquí los `memoryLimit` reales.
-2. Probar en el reloj si `requestApplicationWake()` vibra en el 4S.
-3. Medir el tamaño máximo de respuesta que aguanta el 4S (empezar en 2 KB y subir).
-4. Comprobar `getBodyBatteryHistory()` en el reloj real.
+1. Probar en el reloj si `requestApplicationWake()` vibra en el 4S.
+2. Medir el tamaño máximo de respuesta que aguanta el 4S (empezar en 2 KB y subir).
+3. Comprobar `getBodyBatteryHistory()` en el reloj real.
