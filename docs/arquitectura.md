@@ -23,7 +23,7 @@ sequenceDiagram
     participant N as ntfy → móvil
     participant W as Reloj (Tapship)
 
-    GH->>BE: webhook pull_request / check_suite (firmado)
+    GH->>BE: webhook pull_request / check_run (firmado)
     BE->>BE: verifica firma HMAC
     BE->>DB: crea o actualiza la tarjeta del PR
     BE->>N: "Perfilio #12 listo para fusionar"
@@ -31,7 +31,7 @@ sequenceDiagram
     W->>BE: GET /api/watch/inbox
     BE-->>W: lista corta (< 2 KB)
     W->>BE: POST decisión "fusionar" (paso 1)
-    BE->>GH: lee el PR: abierto, CI verde, se puede fusionar
+    BE->>GH: lee el PR y los check runs del head.sha
     BE-->>W: "¿Seguro? Squash de #12" + confirm_id (60 s)
     W->>BE: POST decisión paso 2 + confirm_id
     BE->>GH: vuelve a comprobar y PUT /merge (squash, sha fijo)
@@ -81,7 +81,7 @@ como texto para evitar los fallos de conversión del reloj.
 
 | Método y ruta | Qué hace |
 |---|---|
-| `POST /api/github/webhook` | Recibe `pull_request`, `check_suite` y `status` **solo de `adopico83/perfilio`**. Comprueba `X-Hub-Signature-256` (HMAC SHA-256 con comparación de tiempo constante) y no procesa dos veces la misma entrega (`X-GitHub-Delivery`). |
+| `POST /api/github/webhook` | Recibe `pull_request` y `check_run` **solo de `adopico83/perfilio`** (para actualizar la tarjeta; la decisión de fusionar no se fía del webhook). Comprueba `X-Hub-Signature-256` (HMAC SHA-256 con comparación de tiempo constante) y no procesa dos veces la misma entrega (`X-GitHub-Delivery`). |
 
 ### Para agentes y el MCP (`Authorization: Bearer <clave de agente>`)
 
@@ -108,12 +108,25 @@ Reglas que el backend comprueba **en el paso 1 y otra vez en el paso 2**, leyend
 
 1. El repositorio es exactamente `adopico83/perfilio` (lista blanca fija en el código).
 2. El PR está abierto y no es borrador.
-3. `mergeable == true` y `mergeable_state == "clean"`. Ese valor solo sale cuando GitHub ve los checks
-   en verde y nada bloquea la fusión, así que no hace falta pedir permiso de `checks` al token. Si sale
-   `unstable`, `blocked`, `behind`, `dirty` o `unknown`, **no se fusiona** y el reloj muestra el motivo.
-4. El `head.sha` actual es el mismo que vi en la tarjeta. Si alguien empuja otro commit entre medias,
+3. **Tests en verde, comprobados uno a uno.** `mergeable_state == "clean"` no basta: si los checks no
+   son obligatorios en la protección de `main`, GitHub puede decir `clean` con tests fallando o sin
+   ejecutar. Por eso el backend lee los check runs del commit:
+   `GET /repos/adopico83/perfilio/commits/{head.sha}/check-runs?filter=latest&per_page=100`
+   y exige que existan **estos cuatro** con `status == "completed"` y `conclusion == "success"`:
+   **`check`, `e2e`, `gitleaks` e `ids-reales`** (en GitHub Actions, el nombre del check run es el
+   nombre del job en el workflow de Perfilio).
+
+   - La lista es fija en el código del backend, no la decide la tarjeta ni el agente.
+   - Si hay varios runs con el mismo nombre (porque se relanzó), cuenta el más reciente.
+   - Si **falta** alguno, está **en curso** o no está en `success` (`failure`, `cancelled`, `skipped`,
+     `neutral`, `timed_out`…), **no se fusiona** y la tarjeta lo explica en corto: `Falta e2e`,
+     `gitleaks: failure`, `e2e en curso`. Mientras alguno esté en curso, la tarjeta queda en `waiting_ci`
+     y el botón «Fusionar» no aparece.
+4. `mergeable == true` (sin conflictos) y `mergeable_state` distinto de `dirty`, `blocked` o `unknown`.
+   Si no, no se fusiona y el reloj muestra el motivo.
+5. El `head.sha` actual es el mismo que vi en la tarjeta. Si alguien empuja otro commit entre medias,
    la tarjeta se invalida y hay que volver a decidir.
-5. El `confirm_id` existe, es de esta tarjeta y de este reloj, no ha caducado (60 s) y no se ha usado.
+6. El `confirm_id` existe, es de esta tarjeta y de este reloj, no ha caducado (60 s) y no se ha usado.
 
 Después: `PUT /repos/adopico83/perfilio/pulls/{n}/merge` con `merge_method: "squash"` y `sha: <head.sha>`
 (GitHub rechaza la fusión si la rama ha cambiado). Se guarda el resultado, sea bueno o malo.
@@ -166,7 +179,7 @@ decisions (
   option_id text,
   confirm_id uuid null, confirm_expires_at timestamptz null, confirmed_at timestamptz null,
   result text,                                    -- 'merged' | 'commented' | 'rejected' | 'error'
-  result_detail text,                             -- p. ej. "mergeable_state=blocked"
+  result_detail text,                             -- p. ej. "falta e2e" o "gitleaks: failure"
   created_at timestamptz
 )
 
@@ -210,7 +223,7 @@ Regla de «no molestar» (Fase 4): no se envía notificación si `entrenando`, `
 
 | Secreto | Dónde se guarda | Quién lo ve | Notas |
 |---|---|---|---|
-| `GITHUB_TOKEN_PERFILIO` | Variable de entorno de Vercel (Production, «sensitive») | Solo las funciones del backend | Token **fine-grained**, solo `adopico83/perfilio`, permisos **Contents: read & write** y **Pull requests: read & write** (Metadata: read lo añade GitHub siempre). Caduca a los 90 días; renovar y anotarlo |
+| `GITHUB_TOKEN_PERFILIO` | Variable de entorno de Vercel (Production, «sensitive») | Solo las funciones del backend | Token **fine-grained**, solo `adopico83/perfilio`, permisos **Contents: read & write**, **Pull requests: read & write** y **Checks: read** (solo lectura, para leer los check runs). Metadata: read lo añade GitHub siempre. Nada más. Caduca a los 90 días; renovar y anotarlo |
 | `GITHUB_WEBHOOK_SECRET` | Vercel + ajustes del webhook en GitHub | Backend | Cadena aleatoria de 32 bytes o más |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Vercel | Backend | La clave de servicio nunca va al reloj ni a la web |
 | `NTFY_TOPIC`, `NTFY_TOKEN` | Vercel | Backend | El tema no debe poder adivinarse |
