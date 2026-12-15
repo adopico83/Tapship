@@ -68,8 +68,10 @@ como texto para evitar los fallos de conversión del reloj.
 
 | Método y ruta | Qué hace | Respuesta (resumen) |
 |---|---|---|
-| `POST /api/watch/pair` | Primer arranque: pide emparejarse. No necesita token | `{ "code": "482913", "pair_id": "…" }` |
-| `GET /api/watch/pair/:pair_id` | El reloj pregunta si ya aprobé el código | `{ "status": "approved", "token": "…" }` (solo una vez) |
+| `POST /api/watch/pair` | Primer arranque: pide emparejarse. No necesita token. Envía `{ part_number, pair_secret_hash }` | `{ "code": "482913", "pair_id": "…", "ttl": "120" }` |
+| `GET /api/watch/pair/:pair_id` | El reloj pregunta si ya aprobé el código. Envía `pair_secret` | `{ "status": "pending" \| "approved" \| "expired", "token": "…" }` (el token solo una vez) |
+
+Estos dos endpoints no llevan token, así que tienen sus propias defensas (ver [Emparejamiento](#emparejamiento)).
 | `GET /api/watch/inbox/count` | Para el fondo: casi no ocupa | `{ "n": "2", "urgent": "1" }` |
 | `GET /api/watch/inbox` | Hasta 5 tarjetas pendientes, resumidas | `[{ "id", "t": título≤40, "k": tipo, "u": urgencia }]` |
 | `GET /api/watch/cards/:id` | Detalle de una tarjeta | `{ "t", "b": texto≤240, "opts": [{id,label}]≤4, "double": "1" }` |
@@ -97,9 +99,39 @@ como texto para evitar los fallos de conversión del reloj.
 
 | Ruta | Qué hace |
 |---|---|
-| `/pair` | Escribo el código que muestra el reloj y lo apruebo |
+| `/pair` | Escribo el código que muestra **mi** reloj, veo la hora y el modelo de la petición y la apruebo |
 | `/log` | Veo el registro de decisiones |
 | `/devices`, `/agents` | Revoco relojes o claves de agente |
+
+## Emparejamiento
+
+El reloj consigue su token de dispositivo así:
+
+1. El reloj llama a `POST /api/watch/pair` con su `part_number` (de `System.getDeviceSettings()`) y el
+   hash de un `pair_secret` aleatorio que genera y guarda en su memoria.
+2. El backend crea un código de 6 cifras y lo muestra el reloj.
+3. Yo entro en `/pair` con mi sesión iniciada, escribo el código y veo la petición: **hora a la que se
+   pidió** (p. ej. «hoy 18:42:07, hace 25 s») y **modelo del dispositivo** (p. ej. «vívoactive 4S»).
+   Si coincide con lo que acabo de hacer, pulso «Aprobar».
+4. El reloj pregunta con `GET /api/watch/pair/:pair_id` y su `pair_secret`. Recibe el token una sola vez.
+
+Defensas:
+
+| Riesgo | Defensa |
+|---|---|
+| Alguien pide códigos sin parar | Límite por IP en `POST /pair`: **5 por hora**. Luego responde `429` |
+| Alguien consulta el estado sin parar | Límite por IP en `GET /pair/:id`: **30 por minuto** (el reloj pregunta cada 5 s) |
+| Adivinar el código en `/pair` | **5 intentos fallidos** por código: luego se anula. Además, máximo 10 intentos fallidos por hora en mi cuenta |
+| Un código viejo sigue valiendo | Caduca a los **2 minutos**. Solo puede haber una petición pendiente: una nueva anula la anterior |
+| Robar el token conociendo el `pair_id` | Hace falta el `pair_secret`, que solo tiene el reloj que pidió el código |
+| Aprobar el reloj de otro | `/pair` enseña la hora y el modelo; si no cuadran, no se aprueba |
+
+Los límites se guardan en la tabla `rate_limits` de Supabase (ventana fija por minuto u hora). El modelo
+lo declara el propio reloj, así que sirve de pista, no de prueba.
+
+> **Regla de oro: solo apruebo un código que estoy viendo en mi propio reloj, en mi muñeca, en ese
+> momento.** Nadie debe pasarme un código por mensaje, correo o teléfono, y yo no apruebo ninguno que
+> me llegue así. Quien consiga que apruebe su código podría ver mis tarjetas y decidir en mi nombre.
 
 ## Fusionar un PR de Perfilio (MVP, Fase 2)
 
@@ -149,9 +181,17 @@ devices (
 )
 
 pairings (
-  id uuid pk, code text,                          -- 6 cifras, caduca en 5 min
-  device_id uuid null, expires_at timestamptz, approved_at timestamptz null
+  id uuid pk, code text,                          -- 6 cifras, caduca a los 2 min
+  pair_secret_hash text,                          -- solo el reloj que la pidió recoge el token
+  part_number text, device_model text,            -- p. ej. "006-B3224-00" → "vívoactive 4S"
+  ip_hash text,                                   -- hash de la IP, para el límite de peticiones
+  requested_at timestamptz, expires_at timestamptz,
+  failed_attempts smallint default 0,             -- intentos fallidos contra este código
+  approved_at timestamptz null, token_delivered_at timestamptz null,
+  device_id uuid null
 )
+
+rate_limits (key text, window_start timestamptz, hits int, primary key (key, window_start))
 
 -- Agentes con permiso para mandar tarjetas
 agents (

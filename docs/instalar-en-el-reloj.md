@@ -21,8 +21,12 @@ Esto sirve para probar la app antes de que esté en la tienda Connect IQ. Necesi
 
 ## La primera vez
 
-1. Abre Tapship en el reloj. Muestra un **código de 6 cifras**.
+1. Abre Tapship en el reloj. Muestra un **código de 6 cifras** que caduca a los 2 minutos.
 2. En el móvil o en el PC, entra en la web de Tapship (`/pair`), inicia sesión y escribe el código.
+   Comprueba que la hora y el modelo («vívoactive 4S») coinciden con lo que acabas de hacer y pulsa «Aprobar».
+
+   > ⚠️ Aprueba solo un código que estés viendo en **tu propio reloj** en ese momento. Nadie debe
+   > pasarte un código por mensaje, correo o teléfono. Si te llega uno así, no lo apruebes.
 3. El reloj dice **«Emparejado»**. Desde ese momento puede leer tus tarjetas.
    Ningún token de GitHub llega nunca al reloj.
 4. Comprueba que el móvil tiene **Garmin Connect** abierto o en segundo plano y el Bluetooth activo:
