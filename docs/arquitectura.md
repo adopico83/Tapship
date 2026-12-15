@@ -1,0 +1,232 @@
+# Arquitectura de Tapship
+
+> Documento de diseño (Fase 0). Aún no hay código. Los límites del reloj en los que se apoya están en
+> [limites-del-reloj.md](limites-del-reloj.md).
+
+## Piezas
+
+| Pieza | Dónde vive | Qué hace | Qué secretos ve |
+|---|---|---|---|
+| **App del reloj** (Monkey C) | vívoactive 4S | Lista tarjetas, deja aprobar, rechazar o elegir una respuesta. Lee pulso, estrés y Body Battery | Solo su **token de dispositivo** |
+| **Garmin Connect** (móvil) | Android/iOS | Hace de puente: las peticiones del reloj salen a internet desde aquí | Ninguno propio |
+| **Backend** | Vercel (funciones) | Buzón de tarjetas y decisiones. Webhook de GitHub. Fusiona los PR | Token de GitHub, clave de servicio de Supabase, secreto del webhook |
+| **Base de datos** | Supabase (Postgres) | Tarjetas, decisiones, registro y estado del cuerpo | — |
+| **Servidor MCP** | Vercel, en `/api/mcp` | Herramientas para que cualquier agente me mande tarjetas | Claves de agente (en la BD solo su hash) |
+| **Avisos** | ntfy (o Telegram) → móvil → reloj | Hace vibrar el reloj cuando hay algo nuevo | Token de ntfy |
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant GH as GitHub (perfilio)
+    participant BE as Backend (Vercel)
+    participant DB as Supabase
+    participant N as ntfy → móvil
+    participant W as Reloj (Tapship)
+
+    GH->>BE: webhook pull_request / check_suite (firmado)
+    BE->>BE: verifica firma HMAC
+    BE->>DB: crea o actualiza la tarjeta del PR
+    BE->>N: "Perfilio #12 listo para fusionar"
+    N-->>W: notificación del móvil (vibra)
+    W->>BE: GET /api/watch/inbox
+    BE-->>W: lista corta (< 2 KB)
+    W->>BE: POST decisión "fusionar" (paso 1)
+    BE->>GH: lee el PR: abierto, CI verde, se puede fusionar
+    BE-->>W: "¿Seguro? Squash de #12" + confirm_id (60 s)
+    W->>BE: POST decisión paso 2 + confirm_id
+    BE->>GH: vuelve a comprobar y PUT /merge (squash, sha fijo)
+    BE->>DB: guarda la decisión y el resultado en el registro
+    BE-->>W: "Fusionado ✔" o motivo del fallo
+```
+
+## Cómo me avisa si el reloj no puede
+
+El vívoactive 4S tiene API 3.3: no tiene `Notifications.showNotification()` (llegó en la 5.1) y
+`requestApplicationWake()` desde el fondo no vibra de forma fiable. Por eso:
+
+1. **Aviso principal: notificación en el móvil que se ve en el reloj.** El backend publica en un tema
+   privado de **ntfy** (app de Android/iOS que usa notificaciones estándar). Garmin Connect la reenvía
+   al reloj como notificación inteligente y el reloj vibra.
+   - Texto corto y sin datos sensibles: `Tapship · Perfilio #12 listo para fusionar`.
+   - En Garmin Connect: *Ajustes > Notificaciones > Notificaciones de apps* → permitir ntfy.
+   - Alternativa si ntfy da guerra: un bot de Telegram (también usa notificaciones estándar).
+   - Tema de ntfy con nombre aleatorio y token de acceso; nunca un tema público adivinable.
+2. **Respaldo:** el servicio de fondo de la app consulta `GET /api/watch/inbox/count` cada
+   **15 minutos** (el mínimo es 5, pero así se gasta menos batería) y, si hay algo urgente, llama a
+   `requestApplicationWake("Tapship: 1 tarjeta")` dentro de `onTemporalEvent`.
+3. **Con la app abierta**: comprueba el buzón cada 30 s y vibra con `Attention.vibrate()` cuando
+   llega una tarjeta.
+
+Flujo para mí: vibra → miro la notificación → abro Tapship (atajo en un botón o en favoritos) → decido.
+
+## Endpoints del backend
+
+Todo con HTTPS. Las respuestas al reloj son JSON plano y de menos de 2 KB, con los números enviados
+como texto para evitar los fallos de conversión del reloj.
+
+### Para el reloj (`Authorization: Bearer <token de dispositivo>`)
+
+| Método y ruta | Qué hace | Respuesta (resumen) |
+|---|---|---|
+| `POST /api/watch/pair` | Primer arranque: pide emparejarse. No necesita token | `{ "code": "482913", "pair_id": "…" }` |
+| `GET /api/watch/pair/:pair_id` | El reloj pregunta si ya aprobé el código | `{ "status": "approved", "token": "…" }` (solo una vez) |
+| `GET /api/watch/inbox/count` | Para el fondo: casi no ocupa | `{ "n": "2", "urgent": "1" }` |
+| `GET /api/watch/inbox` | Hasta 5 tarjetas pendientes, resumidas | `[{ "id", "t": título≤40, "k": tipo, "u": urgencia }]` |
+| `GET /api/watch/cards/:id` | Detalle de una tarjeta | `{ "t", "b": texto≤240, "opts": [{id,label}]≤4, "double": "1" }` |
+| `POST /api/watch/cards/:id/decision` | Paso 1: elijo opción | Si la opción pide doble confirmación → `{ "confirm_id", "q": "¿Seguro…?", "ttl": "60" }`; si no → `{ "ok": "1" }` |
+| `POST /api/watch/cards/:id/confirm` | Paso 2: `{ confirm_id }` | `{ "ok": "1", "msg": "Fusionado" }` o `{ "ok": "0", "msg": "CI en rojo" }` |
+| `POST /api/watch/health` | Fase 4: `{ hr, stress, bb, active }` | `{ "ok": "1" }` |
+
+### Para GitHub
+
+| Método y ruta | Qué hace |
+|---|---|
+| `POST /api/github/webhook` | Recibe `pull_request`, `check_suite` y `status` **solo de `adopico83/perfilio`**. Comprueba `X-Hub-Signature-256` (HMAC SHA-256 con comparación de tiempo constante) y no procesa dos veces la misma entrega (`X-GitHub-Delivery`). |
+
+### Para agentes y el MCP (`Authorization: Bearer <clave de agente>`)
+
+| Método y ruta | Qué hace |
+|---|---|
+| `POST /api/agent/cards` | Crea una tarjeta (tipo `question` o `info`; **nunca** `merge_pr`) |
+| `GET /api/agent/cards/:id/decision?wait=25` | Espera la decisión hasta 25 s (long-poll; el límite lo pone Vercel) |
+| `DELETE /api/agent/cards/:id` | Cancela una tarjeta que ya no hace falta |
+| `GET /api/agent/state` | Estado resumido del cuerpo y si conviene molestar |
+| `POST /api/mcp` | Servidor MCP (transporte HTTP «streamable») que llama a lo anterior |
+
+### Para mí (web mínima con login de Supabase)
+
+| Ruta | Qué hace |
+|---|---|
+| `/pair` | Escribo el código que muestra el reloj y lo apruebo |
+| `/log` | Veo el registro de decisiones |
+| `/devices`, `/agents` | Revoco relojes o claves de agente |
+
+## Fusionar un PR de Perfilio (MVP, Fase 2)
+
+Reglas que el backend comprueba **en el paso 1 y otra vez en el paso 2**, leyendo GitHub en ese momento
+(no se fía de lo que diga la tarjeta):
+
+1. El repositorio es exactamente `adopico83/perfilio` (lista blanca fija en el código).
+2. El PR está abierto y no es borrador.
+3. `mergeable == true` y `mergeable_state == "clean"`. Ese valor solo sale cuando GitHub ve los checks
+   en verde y nada bloquea la fusión, así que no hace falta pedir permiso de `checks` al token. Si sale
+   `unstable`, `blocked`, `behind`, `dirty` o `unknown`, **no se fusiona** y el reloj muestra el motivo.
+4. El `head.sha` actual es el mismo que vi en la tarjeta. Si alguien empuja otro commit entre medias,
+   la tarjeta se invalida y hay que volver a decidir.
+5. El `confirm_id` existe, es de esta tarjeta y de este reloj, no ha caducado (60 s) y no se ha usado.
+
+Después: `PUT /repos/adopico83/perfilio/pulls/{n}/merge` con `merge_method: "squash"` y `sha: <head.sha>`
+(GitHub rechaza la fusión si la rama ha cambiado). Se guarda el resultado, sea bueno o malo.
+
+Opciones de la tarjeta de un PR:
+- **Fusionar** (doble confirmación).
+- **Rechazar**: en el MVP solo se apunta en el registro y deja un comentario en el PR. No lo cierra,
+  para que un toque sin querer en la muñeca no tenga un efecto difícil de deshacer.
+- **Respuestas preparadas** (comentario en el PR): «Revisa los tests», «Lo miro en el ordenador», «Divide este PR».
+
+## Tablas de Supabase
+
+Todas con **RLS activado y sin políticas para `anon`**: solo el backend accede, con la clave de servicio.
+
+```sql
+-- Relojes emparejados
+devices (
+  id uuid pk, name text, token_hash text,        -- sha-256 del token, nunca el token
+  created_at timestamptz, last_seen_at timestamptz, revoked_at timestamptz
+)
+
+pairings (
+  id uuid pk, code text,                          -- 6 cifras, caduca en 5 min
+  device_id uuid null, expires_at timestamptz, approved_at timestamptz null
+)
+
+-- Agentes con permiso para mandar tarjetas
+agents (
+  id uuid pk, name text, key_hash text,
+  created_at timestamptz, revoked_at timestamptz
+)
+
+cards (
+  id uuid pk,
+  source text check (source in ('github','agent')),
+  kind text check (kind in ('merge_pr','question','info')),
+  title text check (length(title) <= 40),
+  body text check (length(body) <= 240),
+  options jsonb,                                  -- [{id,label,double_confirm}] máx. 4
+  urgency text check (urgency in ('baja','normal','alta')),
+  status text check (status in ('waiting_ci','pending','confirming','decided',
+                                'done','failed','expired','cancelled')),
+  agent_id uuid null references agents,
+  repo text null, pr_number int null, head_sha text null,
+  expires_at timestamptz, created_at timestamptz, updated_at timestamptz
+)
+
+decisions (
+  id uuid pk, card_id uuid references cards, device_id uuid references devices,
+  option_id text,
+  confirm_id uuid null, confirm_expires_at timestamptz null, confirmed_at timestamptz null,
+  result text,                                    -- 'merged' | 'commented' | 'rejected' | 'error'
+  result_detail text,                             -- p. ej. "mergeable_state=blocked"
+  created_at timestamptz
+)
+
+-- Registro que solo crece: un trigger impide UPDATE y DELETE
+audit_log (
+  id bigint generated always as identity pk,
+  at timestamptz default now(),
+  actor text,                                     -- 'watch' | 'github' | 'agent' | 'backend'
+  event text,                                     -- 'card_created', 'merge_attempt', 'merged', ...
+  card_id uuid null, payload jsonb                -- sin tokens ni datos de salud
+)
+
+github_deliveries (delivery_id text pk, received_at timestamptz)   -- para no repetir webhooks
+
+-- Fase 4: lo mínimo del cuerpo
+health_snapshots (
+  id bigint pk, taken_at timestamptz,
+  heart_rate smallint, stress smallint, body_battery smallint, active boolean
+)
+```
+
+Datos de salud: solo cuatro números por muestra, nada de GPS ni series completas. Una tarea programada
+(`pg_cron`) borra lo que tenga más de **7 días**. Nunca se escriben en el repositorio, en los logs de
+Vercel ni en el `audit_log`.
+
+## Herramientas del servidor MCP
+
+| Herramienta | Entrada | Salida | Notas |
+|---|---|---|---|
+| `enviar_tarjeta` | `titulo` (≤40), `texto` (≤240), `opciones` (2-4 etiquetas ≤14 caracteres), `urgencia`, `caduca_en_min` (por defecto 60) | `{ card_id }` | Recorta el texto al tamaño del reloj. No puede crear tarjetas de fusión |
+| `esperar_decision` | `card_id`, `timeout_s` (≤ 600) | `{ estado: "decidida"\|"caducada"\|"pendiente", opcion, decidida_en }` | Por dentro repite el long-poll de 25 s hasta el tiempo pedido |
+| `leer_estado` | — | `{ pulso, estres, body_battery, entrenando, hace_min, molestar: bool, motivo }` | Solo da el último dato, no el historial |
+
+Extra opcional: `cancelar_tarjeta(card_id)`.
+
+Regla de «no molestar» (Fase 4): no se envía notificación si `entrenando`, `estres > 75` o
+`body_battery < 15`. La tarjeta se queda en el buzón, salvo que sea `urgencia: alta`.
+`leer_estado` devuelve ese mismo `molestar` para que el agente decida si espera.
+
+## Secretos
+
+| Secreto | Dónde se guarda | Quién lo ve | Notas |
+|---|---|---|---|
+| `GITHUB_TOKEN_PERFILIO` | Variable de entorno de Vercel (Production, «sensitive») | Solo las funciones del backend | Token **fine-grained**, solo `adopico83/perfilio`, permisos **Contents: read & write** y **Pull requests: read & write** (Metadata: read lo añade GitHub siempre). Caduca a los 90 días; renovar y anotarlo |
+| `GITHUB_WEBHOOK_SECRET` | Vercel + ajustes del webhook en GitHub | Backend | Cadena aleatoria de 32 bytes o más |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Vercel | Backend | La clave de servicio nunca va al reloj ni a la web |
+| `NTFY_TOPIC`, `NTFY_TOKEN` | Vercel | Backend | El tema no debe poder adivinarse |
+| Token de dispositivo | `Application.Storage` del reloj; en BD solo su hash | Reloj | Se consigue al emparejar; revocable en `/devices`. Solo sirve para leer tarjetas y decidir |
+| Claves de agente | Configuración local de cada agente; en BD solo su hash | Cada agente | Revocables en `/agents` |
+| Clave de desarrollador Garmin (`developer_key.der`) | Solo en mi PC, fuera del repo | Yo | Firma los `.prg` |
+
+Reglas:
+- El repo solo tiene un `.env.example` con los nombres, sin valores. `.env*` y `*.der` van al `.gitignore`.
+- El token de GitHub **nunca** sale del backend: ni al reloj, ni en respuestas, ni en logs.
+- El reloj no recibe el token metido en el `.prg`: lo consigue al emparejarse. Así el archivo se puede
+  compartir sin riesgo.
+- Límite de peticiones por dispositivo y por agente (p. ej. 30/min) para frenar abusos si se filtra un token.
+
+## Fuera del MVP
+
+- Cerrar PR desde el reloj.
+- Otros repositorios (se añadirán uno a uno a la lista blanca, cada uno con su token).
+- Tarjetas con imágenes o texto largo.
