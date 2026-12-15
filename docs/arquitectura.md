@@ -65,6 +65,11 @@ como texto para evitar los fallos de conversión del reloj.
 
 ### Para el reloj (`Authorization: Bearer <token de dispositivo>`)
 
+> **Fase 1** (provisional, ver [fase-1.md](fase-1.md)): token de desarrollo `TAPSHIP_DEV_TOKEN` y solo dos
+> endpoints, `GET /api/watch/cards` (pendientes, máx. 5, cada una con sus opciones) y
+> `POST /api/watch/decision` (`{ card_id, option_id }`, una sola confirmación). La tabla de abajo es el
+> diseño completo de la Fase 2.
+
 | Método y ruta | Qué hace | Respuesta (resumen) |
 |---|---|---|
 | `POST /api/watch/pair` | Primer arranque: pide emparejarse. No necesita token. Envía `{ part_number, pair_secret_hash }` | `{ "code": "482913", "pair_id": "…", "ttl": "120" }` |

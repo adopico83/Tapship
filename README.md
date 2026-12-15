@@ -83,4 +83,13 @@ Ideas que se quitaron del MVP para no complicarlo. Mientras tanto, se hace a man
 
 ## Estado
 
-Fase 0: solo diseño. Todavía no hay código.
+**Fase 0 (diseño):** hecha.
+
+**Fase 1 («hola reloj»): código listo, falta probarlo en el reloj.** Guía paso a paso en [docs/fase-1.md](docs/fase-1.md).
+
+- ✅ Backend en `backend/`: `GET /api/watch/cards`, `POST /api/watch/decision`, migración de Supabase
+  (`cards`, `decisions`, `audit_log`), script con 3 tarjetas de prueba y tests (endpoints y SQL).
+- ✅ App del reloj en `watch/`: lista de tarjetas, Aprobar o Rechazar con botones y toques, recargar,
+  y mensajes de error claros (sin móvil, sin red, 401).
+- ⏳ Compilar con el SDK de Garmin y probar en el simulador y en el reloj (no se pudo compilar en la nube).
+- ⏳ Icono definitivo: falta `docs/logo-tapship.jpg`; por ahora hay uno provisional.

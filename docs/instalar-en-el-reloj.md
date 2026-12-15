@@ -21,6 +21,9 @@ Esto sirve para probar la app antes de que esté en la tienda Connect IQ. Necesi
 
 ## La primera vez
 
+> En la **Fase 1** todavía no hay emparejamiento: la URL y el token de desarrollo van en los ajustes
+> locales al compilar ([fase-1.md](fase-1.md#22-poner-la-url-y-el-token-sin-subirlos-al-repo)). Lo de abajo es para la Fase 2.
+
 1. Abre Tapship en el reloj. Muestra un **código de 6 cifras** que caduca a los 2 minutos.
 2. En el móvil o en el PC, entra en la web de Tapship (`/pair`), inicia sesión y escribe el código.
    Comprueba que la hora y el modelo («vívoactive 4S») coinciden con lo que acabas de hacer y pulsa «Aprobar».
