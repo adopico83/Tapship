@@ -78,7 +78,7 @@ class MainView extends WatchUi.View {
         openList();
     }
 
-    // Botón A o toque en la pantalla.
+    // Botón de acción (arriba) o toque en la pantalla.
     function primaryAction() as Void {
         if (_state == STATE_READY) {
             openList();
@@ -146,7 +146,8 @@ class MainView extends WatchUi.View {
     }
 }
 
-// Botones: A (arriba) o toque = acción principal; mantener B = recargar; B = salir.
+// Botones del 4S: Acción (arriba) o toque = acción principal;
+// mantener Atrás (abajo) = onMenu = recargar; pulsación corta de Atrás = salir.
 class MainDelegate extends WatchUi.BehaviorDelegate {
     private var _view as MainView;
 

@@ -124,7 +124,8 @@ Pon tu URL de Vercel (con `https://` y sin `/` al final) y el mismo `TAPSHIP_DEV
    - Toca una tarjeta → título y texto → toca → **Aprobar** o **Rechazar** → «Guardado» (vibra) →
      vuelve y la tarjeta ya no está.
    - En Supabase: una fila nueva en `decisions` y otra en `audit_log` (`card_decided`).
-   - Último elemento de la lista: **Recargar**. También: mantener pulsado el botón de abajo.
+   - Último elemento de la lista: **Recargar**. En la pantalla principal, lo mismo hace
+     mantener pulsado el botón **Atrás** (el de abajo): es `onMenu` en `MainView.mc`.
    - **Errores** (la app no se cuelga, enseña un mensaje y «Toca para recargar»):
      - Token malo en los ajustes → «Token no válido. Revisa los ajustes» (401).
      - Sin móvil: en el simulador, **Settings → Connection Type → Bluetooth** desactivado (o
@@ -134,13 +135,25 @@ Pon tu URL de Vercel (con `https://` y sin `/` al final) y el mismo `TAPSHIP_DEV
 5. Memoria: **File → View Memory** debe estar muy por debajo de 1 MB (límite de la Watch App en
    [limites-del-reloj.md](limites-del-reloj.md#2-memoria)).
 
-Botones del vívoactive 4S en la app:
+Botones del vívoactive 4S en la app. Solo hay dos, a la derecha
+([descripción del dispositivo](https://www8.garmin.com/manuals/webhelp/vivoactive4_4S/ES-XM/GUID-E8D90973-F651-4F66-9A08-A8858C2CB98E.html)):
 
 | Acción | Botón | Pantalla táctil |
 |---|---|---|
-| Abrir / elegir | A (arriba) | Tocar |
-| Volver | B (abajo) | Deslizar a la derecha |
-| Recargar (pantalla principal) | Mantener B | Elemento «Recargar» de la lista |
+| Abrir / elegir | **De acción** (arriba), pulsación corta | Tocar |
+| Volver | **Atrás** (abajo), pulsación corta | Deslizar a la derecha |
+| Recargar (pantalla principal) | **Atrás** (abajo), mantener pulsado | Elemento «Recargar» de la lista |
+
+Recargar llama a `onMenu`. En Connect IQ eso es el botón de menú
+([`BehaviorDelegate.onMenu`](https://developer.garmin.com/connect-iq/api-docs/Toybox/WatchUi/BehaviorDelegate.html)).
+En este reloj el menú no es un botón aparte: es mantener pulsado **Atrás**, el mismo que con una
+pulsación corta vuelve atrás. El manual lo dice así: mantener **Atrás** abre el menú de opciones de
+la pantalla en la que estás.
+
+No hay botón central. En la [ficha de dispositivos](https://developer.garmin.com/connect-iq/device-reference/)
+«mantener el botón del medio a la izquierda» vale para relojes sin pantalla táctil (como los fēnix).
+El 4S es táctil y el de arriba es el de acción: mantenerlo dos segundos abre el menú de controles
+del sistema (apagar, bloquear la pantalla), no recarga Tapship.
 
 ### 2.4 Compilar el `.prg`
 
@@ -153,10 +166,12 @@ Desde la terminal sería lo mismo (cambia las rutas por las tuyas):
 monkeyc -d vivoactive4s -f monkey.jungle -o bin\Tapship.prg -y C:\Users\TU_USUARIO\garmin\developer_key.der
 ```
 
-Si avisa de que el icono no tiene el tamaño del dispositivo, no pasa nada: lo escala. El icono se
-genera con `python watch/tools/make_launcher_icon.py --size N`, poniendo en `N` el tamaño de
-«Launcher Icon» de la ficha oficial del vivoactive4s. Si existe `docs/logo-tapship.jpg`, el icono sale
-de ahí; si no, se usa uno provisional.
+El icono del lanzador mide **30×30**: es el «Icon Size» del vívoactive 4S en la
+[ficha de dispositivos](https://developer.garmin.com/connect-iq/device-reference/)
+(pantalla 218×218, 64 colores). Se genera con `python watch/tools/make_launcher_icon.py`
+a partir de `docs/logo-tapship.jpg`: recorta la esfera y lo pasa a la paleta del reloj
+(cada canal solo puede ser `0x00`, `0x55`, `0xAA` o `0xFF`). Sin el logo, el script dibuja un
+círculo azul provisional. Si el compilador avisa del tamaño, lo escala; con 30×30 no debería.
 
 ### 2.5 Cargarlo en el reloj por USB
 
